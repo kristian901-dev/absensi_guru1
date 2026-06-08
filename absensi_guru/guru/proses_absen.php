@@ -1,0 +1,9 @@
+<?php session_start(); require_once __DIR__.'/../config/koneksi.php'; require_once __DIR__.'/../includes/functions.php'; header('Content-Type: application/json');
+if(!isset($_SESSION['user_id'])||$_SESSION['role']!=='guru'){echo json_encode(['success'=>false,'message'=>'Sesi tidak valid']);exit;}
+ $uid=$_SESSION['user_id']; $tipe=$_POST['tipe']??''; $lat=(float)($_POST['latitude']??0); $lng=(float)($_POST['longitude']??0);
+ $sk=getSekolah($pdo); $jarakServer=haversineDistance($lat,$lng,$sk['latitude'],$sk['longitude']);
+if($jarakServer>$sk['radius']){echo json_encode(['success'=>false,'message'=>'Di luar area sekolah!']);exit;}
+ $pg=getPengaturan($pdo); $jamSekarang=date('H:i:s');
+if($tipe==='masuk'){$ex=cekAbsenMasuk($pdo,$uid);if($ex&&$ex['jam_masuk']){echo json_encode(['success'=>false,'message'=>'Sudah absen masuk hari ini']);exit;}$status=($jamSekarang>$pg['batas_terlambat'])?'Terlambat':'Hadir';if($ex){$pdo->prepare("UPDATE tabel_absensi SET jam_masuk=?,latitude=?,longitude=?,jarak=?,status=? WHERE id=?")->execute([$jamSekarang,$lat,$lng,$jarakServer,$status,$ex['id']]);}else{$pdo->prepare("INSERT INTO tabel_absensi (user_id,tanggal,jam_masuk,latitude,longitude,jarak,status) VALUES(?,CURDATE(),?,?,?,?,?)")->execute([$uid,$jamSekarang,$lat,$lng,$jarakServer,$status]);}echo json_encode(['success'=>true,'message'=>'Absen masuk berhasil! Status: '.$status]);}
+elseif($tipe==='pulang'){$ex=cekAbsenMasuk($pdo,$uid);if(!$ex||!$ex['jam_masuk']){echo json_encode(['success'=>false,'message'=>'Belum absen masuk']);exit;}if($ex['jam_pulang']){echo json_encode(['success'=>false,'message'=>'Sudah absen pulang']);exit;}$pdo->prepare("UPDATE tabel_absensi SET jam_pulang=?,latitude=?,longitude=?,jarak=? WHERE id=?")->execute([$jamSekarang,$lat,$lng,$jarakServer,$ex['id']]);echo json_encode(['success'=>true,'message'=>'Absen pulang berhasil!']);}
+?>
